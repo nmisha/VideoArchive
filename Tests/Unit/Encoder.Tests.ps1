@@ -11,7 +11,7 @@ Describe 'Encoder' {
         $argumentEchoPath = Join-Path $tempRoot 'argument-echo.cmd'
 
         @'
-@echo --no-i-adapt --no-b-adapt --device --weightp --aud --repeat-headers --colorrange --avsync --timestamp-passthrough
+@echo --no-i-adapt --no-b-adapt --device --weightp --aud --repeat-headers --colorrange --avsync --timestamp-passthrough -m,--mux-option
 '@ | Set-Content -LiteralPath $nvencPath -Encoding ascii
 
         @'
@@ -115,6 +115,7 @@ exit /b 0
             Transfer = 'BT.709'
             Matrix = 'BT.601'
             ColorRange = 'Full'
+            MovieTimescale = 10000
             DurationSeconds = 120
         }
 
@@ -126,6 +127,7 @@ exit /b 0
         $arguments | Should Match '--transfer bt709'
         $arguments | Should Match '--colorrange full'
         $arguments | Should Match '--avsync vfr --timestamp-passthrough'
+        $arguments | Should Match '--mux-option movie_timescale:10000'
         $arguments | Should Match '--output-depth 8'
     }
 
@@ -137,6 +139,7 @@ exit /b 0
             Matrix = 'BT.709'
             DurationSeconds = 180
             ColorRange = 'pc'
+            MovieTimescale = 10000
         }
 
         $job = New-EncodeJob -InputFile 'D:\in.mp4' -OutputFile 'D:\out.mp4' -VideoInfo $videoInfo -Tools $tools -Preset $preset -EncoderConfig $encoderConfig -RequestedBackend 'software'
@@ -147,6 +150,10 @@ exit /b 0
         ($job.Arguments -join ' ') | Should Match 'crf=20'
         ($job.Arguments -join ' ') | Should Match '-pix_fmt yuvj420p'
         ($job.Arguments -join ' ') | Should Match '-color_range full'
+        ($job.Arguments -join ' ') | Should Match '-movie_timescale 10000'
+
+        $mkvJob = New-EncodeJob -InputFile 'D:\in.mp4' -OutputFile 'D:\out.mkv' -VideoInfo $videoInfo -Tools $tools -Preset $preset -EncoderConfig $encoderConfig -RequestedBackend 'software'
+        ($mkvJob.Arguments -join ' ') | Should Not Match '-movie_timescale'
         ($job.Arguments -join ' ') | Should Match '-copyts .* -fps_mode:v passthrough -enc_time_base:v demux'
     }
 

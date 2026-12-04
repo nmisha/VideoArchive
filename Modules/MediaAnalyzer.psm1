@@ -252,6 +252,63 @@ function ConvertFrom-MediaInfoJson {
     return $result
 }
 
+function Find-IsoMediaBox {
+    param([System.IO.BinaryReader]$Reader, [long]$End, [string]$Type)
+
+    $stream = $Reader.BaseStream
+    while ($End - $stream.Position -ge 8) {
+        $start = $stream.Position
+        $sizeBytes = $Reader.ReadBytes(4)
+        [array]::Reverse($sizeBytes)
+        $size = [uint64][BitConverter]::ToUInt32($sizeBytes, 0)
+        $boxType = [Text.Encoding]::ASCII.GetString($Reader.ReadBytes(4))
+
+        if ($size -eq 1) {
+            if ($End - $stream.Position -lt 8) { return }
+            $sizeBytes = $Reader.ReadBytes(8)
+            [array]::Reverse($sizeBytes)
+            $size = [BitConverter]::ToUInt64($sizeBytes, 0)
+        } elseif ($size -eq 0) {
+            $size = $End - $start
+        }
+
+        if ($size -lt ($stream.Position - $start) -or $size -gt ($End - $start)) { return }
+        $boxEnd = $start + [long]$size
+        if ($boxType -ceq $Type) { return $boxEnd }
+        $stream.Position = $boxEnd
+    }
+}
+
+function Get-IsoMediaMovieTimescale {
+    param([string]$Path)
+
+    if ([IO.Path]::GetExtension($Path) -notin @('.mp4', '.mov', '.m4v')) { return }
+
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $reader = [IO.BinaryReader]::new($stream)
+        $movieEnd = Find-IsoMediaBox -Reader $reader -End $stream.Length -Type 'moov'
+        if ($null -eq $movieEnd) { return }
+        $headerEnd = Find-IsoMediaBox -Reader $reader -End $movieEnd -Type 'mvhd'
+        if ($null -eq $headerEnd -or $stream.Position -ge $headerEnd) { return }
+
+        $headerStart = $stream.Position
+        $offset = switch ($reader.ReadByte()) {
+            0 { 12 }
+            1 { 20 }
+            default { return }
+        }
+        if ($headerEnd - $headerStart -lt $offset + 4) { return }
+        $stream.Position = $headerStart + $offset
+        $scaleBytes = $reader.ReadBytes(4)
+        [array]::Reverse($scaleBytes)
+        $scale = [BitConverter]::ToUInt32($scaleBytes, 0)
+        if ($scale -gt 0 -and $scale -le [int]::MaxValue) { return [int]$scale }
+    } finally {
+        $stream.Dispose()
+    }
+}
+
 function Get-VideoInfo {
     [CmdletBinding()]
     param(
@@ -276,7 +333,9 @@ function Get-VideoInfo {
         -Operation "MediaInfo analysis for '$Path'"
 
     $file = Get-Item -LiteralPath $Path
-    ConvertFrom-MediaInfoJson -MediaInfoJson $json -Path $file.FullName -SourceSizeBytes $file.Length
+    $info = ConvertFrom-MediaInfoJson -MediaInfoJson $json -Path $file.FullName -SourceSizeBytes $file.Length
+    $info | Add-Member -NotePropertyName MovieTimescale -NotePropertyValue (Get-IsoMediaMovieTimescale -Path $file.FullName)
+    return $info
 }
 
 Export-ModuleMember -Function Get-VideoInfo, ConvertFrom-MediaInfoJson

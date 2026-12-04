@@ -232,6 +232,14 @@ function Get-ArchiveOutputExtension {
     return ".{0}" -f $Container.ToLowerInvariant()
 }
 
+function Get-OutputMovieTimescale {
+    param([psobject]$VideoInfo, [string]$OutputFile)
+
+    if ([IO.Path]::GetExtension($OutputFile) -notin @('.mp4', '.mov', '.m4v')) { return }
+    $property = $VideoInfo.PSObject.Properties['MovieTimescale']
+    if ($null -ne $property) { return $property.Value }
+}
+
 function Get-ArchiveAudioPolicy {
     param([psobject]$AudioConfig)
 
@@ -288,7 +296,7 @@ function Test-EncoderOptionSupported {
         $script:EncoderOptionCache[$ExecutablePath] = if ([string]::IsNullOrWhiteSpace($helpText)) { '' } else { $helpText }
     }
 
-    return $script:EncoderOptionCache[$ExecutablePath] -match "(?m)(^|\s)$([regex]::Escape($OptionName))(\s|,|$)"
+    return $script:EncoderOptionCache[$ExecutablePath] -match "(?m)(^|[\s,])$([regex]::Escape($OptionName))(\s|,|$)"
 }
 
 function Resolve-EncodeOutputFile {
@@ -568,6 +576,11 @@ function New-RigayaEncodeJob {
         }
     }
 
+    $movieTimescale = Get-OutputMovieTimescale -VideoInfo $VideoInfo -OutputFile $OutputFile
+    if ($movieTimescale -and (Test-EncoderOptionSupported -ExecutablePath $executablePath -OptionName '--mux-option')) {
+        $args += @('--mux-option', "movie_timescale:$movieTimescale")
+    }
+
     if ($audioPolicy.Mode -eq 'aac') {
         $args += @('--audio-codec', 'aac', '--audio-encode-other-codec-only')
         if ($audioPolicy.UseSourceBitrate) {
@@ -756,6 +769,8 @@ function New-SoftwareEncodeJob {
     }
 
     $args += @('-x265-params', ($x265Params -join ':'))
+    $movieTimescale = Get-OutputMovieTimescale -VideoInfo $VideoInfo -OutputFile $OutputFile
+    if ($movieTimescale) { $args += @('-movie_timescale', [string]$movieTimescale) }
     $args += $OutputFile
 
     [pscustomobject]@{

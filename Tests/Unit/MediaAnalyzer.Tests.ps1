@@ -1,6 +1,24 @@
 Import-Module "$PSScriptRoot\..\..\Modules\MediaAnalyzer.psm1" -Force
 
 Describe 'MediaAnalyzer' {
+    InModuleScope MediaAnalyzer {
+        It 'reads the movie timescale from version 0 and version 1 MP4 movie headers' {
+            $headers = @(
+                '0000000866726565 000000206d6f6f76 000000186d766864 00000000000000000000000000002710'
+                '000000016d6f6f760000000000000030 000000206d766864 010000000000000000000000000000000000000000002710'
+            )
+            $path = Join-Path $TestDrive 'movie-timescale.mp4'
+            foreach ($header in $headers) {
+                $bytes = [regex]::Matches($header, '[0-9a-f]{2}') | ForEach-Object { [Convert]::ToByte($_.Value, 16) }
+                [IO.File]::WriteAllBytes($path, [byte[]]$bytes)
+                Get-IsoMediaMovieTimescale -Path $path | Should Be 10000
+            }
+
+            [IO.File]::WriteAllBytes($path, [byte[]]$bytes[0..($bytes.Length - 2)])
+            (Get-IsoMediaMovieTimescale -Path $path) | Should BeNullOrEmpty
+        }
+    }
+
     It 'detects HDR Vivid with HLG base HDR from MediaInfo JSON sample' {
         $sample = @'
 {
