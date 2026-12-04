@@ -474,6 +474,8 @@ function ConvertTo-FfmpegColorPrimaries {
 
     if ($Primaries -match '2020') { return 'bt2020' }
     if ($Primaries -match '709') { return 'bt709' }
+    if ($Primaries -match '601\s+PAL') { return 'bt470bg' }
+    if ($Primaries -match '601\s+NTSC') { return 'smpte170m' }
     return $null
 }
 
@@ -499,6 +501,7 @@ function ConvertTo-FfmpegColorMatrix {
 
     if ($Matrix -match '2020') { return 'bt2020nc' }
     if ($Matrix -match '709') { return 'bt709' }
+    if ($Matrix -match '601') { return 'smpte170m' }
     return $null
 }
 
@@ -602,6 +605,20 @@ function New-RigayaEncodeJob {
             $args += @('--profile', 'main')
         }
         $args += @('--output-depth', '8')
+        $colorOptions = [ordered]@{
+            Transfer = @{ Option = '--transfer'; Convert = 'ConvertTo-FfmpegColorTransfer' }
+            Primaries = @{ Option = '--colorprim'; Convert = 'ConvertTo-FfmpegColorPrimaries' }
+            Matrix = @{ Option = '--colormatrix'; Convert = 'ConvertTo-FfmpegColorMatrix' }
+        }
+        foreach ($field in $colorOptions.Keys) {
+            $property = $VideoInfo.PSObject.Properties[$field]
+            if ($property -and $property.Value) {
+                $option = $colorOptions[$field]
+                $value = & $option.Convert $property.Value
+                if (-not $value -or $value -eq 'arib-std-b67') { $value = 'auto' }
+                $args += @($option.Option, $value)
+            }
+        }
     }
 
     foreach ($optionalSwitch in @('--weightp', '--aud', '--repeat-headers')) {

@@ -108,6 +108,24 @@ exit /b 0
         ($job.Arguments -join ' ') | Should Match '--device 1'
     }
 
+    It 'copies the source color tags for SDR BT.601 jobs' {
+        $videoInfo = [pscustomobject]@{
+            IsHdr = $false
+            Primaries = 'BT.601 PAL'
+            Transfer = 'BT.709'
+            Matrix = 'BT.601'
+            DurationSeconds = 120
+        }
+
+        $job = New-EncodeJob -InputFile 'D:\in.mp4' -OutputFile 'D:\out.mp4' -VideoInfo $videoInfo -Tools $tools -Preset $preset -EncoderConfig $encoderConfig -RequestedBackend nvenc
+
+        $arguments = $job.Arguments -join ' '
+        $arguments | Should Match '--colorprim bt470bg'
+        $arguments | Should Match '--colormatrix smpte170m'
+        $arguments | Should Match '--transfer bt709'
+        $arguments | Should Match '--output-depth 8'
+    }
+
     It 'uses software fallback when explicitly requested' {
         $videoInfo = [pscustomobject]@{
             IsHdr = $false
