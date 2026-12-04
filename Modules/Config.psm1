@@ -154,6 +154,22 @@ function Import-VideoArchiveConfig {
         throw "Preset '$PresetName' not found. Available presets: $availablePresets"
     }
 
+    $presetSavings = Get-OptionalJsonPropertyValue -Object $preset.Value -Name 'savings'
+    $minPercent = $null
+    $minMiB = $null
+    $applyToSmallFiles = $false
+    if ($null -ne $presetSavings) {
+        $minPercent = Get-OptionalJsonPropertyValue -Object $presetSavings -Name 'minPercent'
+        $minMiB = Get-OptionalJsonPropertyValue -Object $presetSavings -Name 'minMiB'
+        $applyToSmallFiles = [bool](Get-OptionalJsonPropertyValue -Object $presetSavings -Name 'applyToSmallFiles')
+    }
+    if ($null -eq $minPercent -and $null -eq $minMiB) {
+        $minPercent = Get-OptionalJsonPropertyValue -Object $smartSkip -Name 'deleteOutputIfSavingsBelowPercent'
+        if ($null -eq $minPercent) { $minPercent = 3 }
+    }
+    if ($null -ne $minPercent) { $minPercent = [double]$minPercent }
+    if ($null -ne $minMiB) { $minMiB = [double]$minMiB }
+
     $outputContainer = Get-OptionalJsonPropertyValue -Object $config.output -Name 'container'
     if ([string]::IsNullOrWhiteSpace([string]$outputContainer)) {
         $outputContainer = 'mp4'
@@ -243,6 +259,11 @@ function Import-VideoArchiveConfig {
         DefaultPreset = $config.defaultPreset
         PresetName = $PresetName
         Preset = $preset.Value
+        Savings = [pscustomobject]@{
+            MinPercent = $minPercent
+            MinMiB = $minMiB
+            ApplyToSmallFiles = $applyToSmallFiles
+        }
         Presets = $presets
         SmartSkip = $smartSkip
         Devices = $devices

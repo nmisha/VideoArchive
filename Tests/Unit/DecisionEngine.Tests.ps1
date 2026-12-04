@@ -1,6 +1,26 @@
 Import-Module "$PSScriptRoot\..\..\Modules\DecisionEngine.psm1" -Force
 
 Describe 'DecisionEngine' {
+    It 'accepts either savings threshold and compares exact bytes before rounding' {
+        $policy = [pscustomobject]@{ MinPercent = 15; MinMiB = 300 }
+
+        (Get-OutputSavings -SourceBytes 4GB -OutputBytes (4GB - 300MB) -Policy $policy).MeetsMinimum | Should Be $true
+        (Get-OutputSavings -SourceBytes 100MB -OutputBytes 85MB -Policy $policy).MeetsMinimum | Should Be $true
+        (Get-OutputSavings -SourceBytes 100MB -OutputBytes (85MB + 1) -Policy $policy).MeetsMinimum | Should Be $false
+        (Get-OutputSavings -SourceBytes 100MB -OutputBytes 110MB -Policy $policy).MeetsMinimum | Should Be $false
+    }
+
+    It 'checks savings on small modern files when the profile requests it' {
+        $videoInfo = [pscustomobject]@{ IsHdr = $false; Codec = 'HEVC'; Width = 1920; Height = 1080; SourceSizeMb = 10 }
+        $smallFilePolicy = [pscustomobject]@{
+            enabled = $true; skipIfOutputExists = $false; skipAv1 = $true
+            skipSmallFilesMb = 50; encodeSmallModernFiles = $true
+        }
+        $decision = Get-EncodeDecision -VideoInfo $videoInfo -SourcePath 'D:\in.mp4' -OutputFile 'D:\out.mp4' -SmartSkip $smallFilePolicy -ApplySavingsToSmallFiles
+        $decision.Action | Should Be 'Encode'
+        $decision.ProtectOutputFromSavingsDiscard | Should Be $false
+    }
+
     It 'forces a requested physical rotation through Smart Skip' {
         $videoInfo = [pscustomobject]@{ IsHdr = $false; Codec = 'HEVC'; BitrateMbps = 1; Width = 1920; Height = 1080; SourceSizeMb = 1 }
         $smartSkip = [pscustomobject]@{ enabled = $true; skipIfOutputExists = $false; skipAv1 = $true; skipSmallFilesMb = 50; encodeSmallModernFiles = $false; legacySourceExtensions = @('.mts'); skipHevcBelowMbps1080p = 8; skipHevcBelowMbps4k = 15; skipHevcBelowMbps8k = 30 }

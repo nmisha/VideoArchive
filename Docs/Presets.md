@@ -19,7 +19,7 @@ Common rule:
 
 Maximum quality for long-term archive.
 
-- `qvbrHdr = 19`
+- `qvbrHdr = 18`
 - `qvbrSdr = 19`
 - `nvPreset = p7`
 - `lookahead = 32`
@@ -30,9 +30,9 @@ Maximum quality for long-term archive.
 Recommended default balance.
 
 - `qvbrHdr = 19`
-- `qvbrSdr = 19`
+- `qvbrSdr = 20`
 - `nvPreset = p5`
-- `lookahead = 16`
+- `lookahead = 24`
 - `multipass = 2pass-quarter`
 
 ## Fast
@@ -40,7 +40,7 @@ Recommended default balance.
 Faster encode with lower analysis cost.
 
 - `qvbrHdr = 20`
-- `qvbrSdr = 20`
+- `qvbrSdr = 21`
 - `nvPreset = p4`
 - `lookahead = 8`
 - `multipass = none`
@@ -50,10 +50,20 @@ Faster encode with lower analysis cost.
 Higher compression for smaller files.
 
 - `qvbrHdr = 21`
-- `qvbrSdr = 21`
+- `qvbrSdr = 28`
 - `nvPreset = p5`
-- `lookahead = 16`
+- `lookahead = 24`
 - `multipass = 2pass-quarter`
+
+## Minimum savings
+
+The optional `savings` object in `presets.json` controls which validated results are kept when Smart Skip is enabled.
+
+- `minPercent` sets the minimum reduction as a percentage of the source file size.
+- `minMiB` sets the minimum reduction in MiB. If both thresholds are present, meeting either one is enough.
+- `applyToSmallFiles` applies the thresholds to small modern files that Smart Skip would normally keep after encoding.
+
+Archive, Balanced, and Fast require 3%. Storage requires 15% or 300 MiB and also checks small modern files. If a preset supplies neither threshold, the app uses `deleteOutputIfSavingsBelowPercent` from `smartskip.json`, with 3% as its default.
 
 ## Notes
 

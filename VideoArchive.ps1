@@ -661,7 +661,7 @@ try {
                 continue
             }
 
-            $decision = Get-EncodeDecision -VideoInfo $videoInfo -SourcePath $file.Path -OutputFile $finalOutputFile -SmartSkip $config.SmartSkip -RequiredSidecarFile $expectedSidecarFile -PresetName $config.PresetName -TargetCodec $resolvedOutputCodec -Force:$Force -NoSmartSkip:$NoSmartSkip -RotationMode $RotationMode -RotationDegrees $resolvedRotationDegrees
+            $decision = Get-EncodeDecision -VideoInfo $videoInfo -SourcePath $file.Path -OutputFile $finalOutputFile -SmartSkip $config.SmartSkip -RequiredSidecarFile $expectedSidecarFile -PresetName $config.PresetName -ApplySavingsToSmallFiles:$config.Savings.ApplyToSmallFiles -TargetCodec $resolvedOutputCodec -Force:$Force -NoSmartSkip:$NoSmartSkip -RotationMode $RotationMode -RotationDegrees $resolvedRotationDegrees
             Write-DecisionStatus -Message ("[{0}/{1}] {2} -> {3} ({4})" -f ($index + 1), $fileCount, $file.RelativePath, $decision.Action, $decision.Reason) -Action $decision.Action
 
             if ($decision.Action -eq 'Skip') {
@@ -888,17 +888,16 @@ try {
                 continue
             }
 
-            $sourceSizeMb = [math]::Round((Get-Item -LiteralPath $file.Path).Length / 1MB, 2)
-            $outputSizeMb = [math]::Round((Get-Item -LiteralPath $finalOutputFile).Length / 1MB, 2)
-            $savingsPercent = if ($sourceSizeMb -gt 0) {
-                [math]::Round((($sourceSizeMb - $outputSizeMb) / $sourceSizeMb) * 100, 2)
-            } else {
-                0
-            }
+            $sourceBytes = (Get-Item -LiteralPath $file.Path).Length
+            $outputBytes = (Get-Item -LiteralPath $finalOutputFile).Length
+            $sourceSizeMb = [math]::Round($sourceBytes / 1MB, 2)
+            $outputSizeMb = [math]::Round($outputBytes / 1MB, 2)
+            $savings = Get-OutputSavings -SourceBytes $sourceBytes -OutputBytes $outputBytes -Policy $config.Savings
+            $savingsPercent = $savings.Percent
 
             $smartSkipActive = (-not $Force) -and (-not $NoSmartSkip) -and [bool]$config.SmartSkip.enabled
             $protectOutputFromSavingsDiscard = $null -ne $decision.PSObject.Properties['ProtectOutputFromSavingsDiscard'] -and [bool]$decision.ProtectOutputFromSavingsDiscard
-            if ($smartSkipActive -and -not $protectOutputFromSavingsDiscard -and $savingsPercent -lt [double]$config.SmartSkip.deleteOutputIfSavingsBelowPercent) {
+            if ($smartSkipActive -and -not $protectOutputFromSavingsDiscard -and -not $savings.MeetsMinimum) {
                 Remove-IfExists -Path $finalOutputFile
                 Remove-IfExists -Path $metadataSidecarPath
                 $summary.Skipped++
@@ -907,7 +906,7 @@ try {
                     -SourcePath $file.Path `
                     -OutputPath $finalOutputFile `
                     -Action 'Skip' `
-                    -Reason ("Savings {0}% below threshold {1}%" -f $savingsPercent, $config.SmartSkip.deleteOutputIfSavingsBelowPercent) `
+                    -Reason ("Savings {0}% ({1} MiB) below threshold {2}" -f $savingsPercent, $savings.SavedMiB, $savings.ThresholdText) `
                     -OutputGroup $decision.OutputGroup `
                     -Codec $videoInfo.Codec `
                     -BitrateMbps $videoInfo.BitrateMbps `
@@ -949,8 +948,8 @@ try {
 
             $summary.Encoded++
             $processedSourceBytes += [long]$file.SizeBytes
-            $encodedSourceBytes += (Get-Item -LiteralPath $file.Path).Length
-            $encodedOutputBytes += (Get-Item -LiteralPath $finalOutputFile).Length
+            $encodedSourceBytes += $sourceBytes
+            $encodedOutputBytes += $outputBytes
             $encodedSavingsSum += $savingsPercent
             Write-FileResultStatus -FileName $file.RelativePath -Action 'Encoded' -SourceSizeMb $sourceSizeMb -OutputSizeMb $outputSizeMb -SavingsPercent $savingsPercent -Duration $encodeResult.Duration
             Write-LogRecord -Logger $logger -Record (New-VideoArchiveRecord `

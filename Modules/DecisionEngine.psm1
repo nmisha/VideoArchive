@@ -30,6 +30,26 @@ function Get-OptionalDecisionProperty {
     return $property.Value
 }
 
+function Get-OutputSavings {
+    param([long]$SourceBytes, [long]$OutputBytes, [psobject]$Policy)
+
+    $savedBytes = $SourceBytes - $OutputBytes
+    $percent = if ($SourceBytes -gt 0) { 100.0 * $savedBytes / $SourceBytes } else { 0.0 }
+    $meetsPercent = $null -ne $Policy.MinPercent -and $percent -ge $Policy.MinPercent
+    $meetsMiB = $null -ne $Policy.MinMiB -and $savedBytes -ge ($Policy.MinMiB * 1MB)
+    $thresholds = @(
+        if ($null -ne $Policy.MinPercent) { "$($Policy.MinPercent)%" }
+        if ($null -ne $Policy.MinMiB) { "$($Policy.MinMiB) MiB" }
+    )
+
+    [pscustomobject]@{
+        Percent = [math]::Round($percent, 2)
+        SavedMiB = [math]::Round($savedBytes / 1MB, 2)
+        MeetsMinimum = $meetsPercent -or $meetsMiB
+        ThresholdText = $thresholds -join ' or '
+    }
+}
+
 function Get-EncodeDecision {
     [CmdletBinding()]
     param(
@@ -47,6 +67,8 @@ function Get-EncodeDecision {
         [string]$SourcePath,
 
         [string]$PresetName,
+
+        [switch]$ApplySavingsToSmallFiles,
 
         [string]$TargetCodec = 'HEVC',
 
@@ -144,7 +166,7 @@ function Get-EncodeDecision {
                 Reason = "Small modern source encoding enabled ($($VideoInfo.SourceSizeMb) MB below $($SmartSkip.skipSmallFilesMb) MB)"
                 OutputGroup = $outputGroup
                 SmartSkipApplied = $true
-                ProtectOutputFromSavingsDiscard = $true
+                ProtectOutputFromSavingsDiscard = -not $ApplySavingsToSmallFiles
             }
         }
 
@@ -204,4 +226,4 @@ function Get-EncodeDecision {
     }
 }
 
-Export-ModuleMember -Function Get-EncodeDecision
+Export-ModuleMember -Function Get-EncodeDecision, Get-OutputSavings

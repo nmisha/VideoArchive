@@ -1,6 +1,7 @@
 {
   "Archive": {
     "description": "Maximum quality for long-term archive",
+    "savings": { "minPercent": 3 },
     "qvbrHdr": 18,
     "qvbrSdr": 19,
     "nvPreset": "p7",
@@ -17,6 +18,7 @@
   },
   "Balanced": {
     "description": "Recommended balance",
+    "savings": { "minPercent": 3 },
     "qvbrHdr": 19,
     "qvbrSdr": 20,
     "nvPreset": "p5",
@@ -33,6 +35,7 @@
   },
   "Fast": {
     "description": "Fast encode",
+    "savings": { "minPercent": 3 },
     "qvbrHdr": 20,
     "qvbrSdr": 21,
     "nvPreset": "p4",
@@ -49,8 +52,9 @@
   },
   "Storage": {
     "description": "Maximum compression",
+    "savings": { "minPercent": 15, "minMiB": 300, "applyToSmallFiles": true },
     "qvbrHdr": 21,
-    "qvbrSdr": 22,
+    "qvbrSdr": 28,
     "nvPreset": "p5",
     "lookahead": 24,
     "multipass": "2pass-quarter",
