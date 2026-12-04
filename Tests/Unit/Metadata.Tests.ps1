@@ -6,6 +6,19 @@ Describe 'Metadata' {
         $result.DateTaken | Should Be '2026-09-20T08:08:13Z'
         $result.QuickTimeMediaCreateDate | Should Be '2026-09-20T08:08:13'
     }
+    It 'uses the valid QuickTime creation date when the media date is zero' {
+        $result = ConvertFrom-ExifToolJson -ExifToolJson '{"QuickTime:MediaCreateDate":"0000:00:00 00:00:00","QuickTime:CreateDate":"2026:03:16 05:24:44"}'
+
+        $result.QuickTimeMediaCreateDate | Should BeNullOrEmpty
+        $result.DateTaken | Should Be '2026-03-16T05:24:44Z'
+    }
+
+    It 'treats a zero date without a valid fallback as missing' {
+        $result = ConvertFrom-ExifToolJson -ExifToolJson '{"QuickTime:MediaCreateDate":"0000:00:00 00:00:00"}'
+
+        $result.DateTaken | Should BeNullOrEmpty
+    }
+
     It 'extracts GPS and Date Taken from ExifTool JSON' {
         $sample = @'
 [

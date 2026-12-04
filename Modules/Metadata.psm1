@@ -61,7 +61,7 @@ function ConvertTo-NormalizedMetadataDate {
         return ([datetime]::Parse($text, [System.Globalization.CultureInfo]::InvariantCulture)).ToString('yyyy-MM-ddTHH:mm:ss')
     } catch { }
 
-    return $text
+    return $null
 }
 
 function ConvertFrom-ExifToolJson {
