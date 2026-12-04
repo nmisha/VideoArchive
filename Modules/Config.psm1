@@ -312,6 +312,10 @@ function Import-VideoArchiveConfig {
             QsvEnc = Resolve-OptionalVideoArchivePath -ProjectRoot $resolvedRoot -RelativePath (Get-OptionalJsonPropertyValue -Object $config.tools -Name 'qsvenc')
             AmfEnc = Resolve-OptionalVideoArchivePath -ProjectRoot $resolvedRoot -RelativePath (Get-OptionalJsonPropertyValue -Object $config.tools -Name 'amfenc')
             Ffmpeg = Resolve-OptionalVideoArchivePath -ProjectRoot $resolvedRoot -RelativePath (Get-OptionalJsonPropertyValue -Object $config.tools -Name 'ffmpeg')
+            Ffprobe = Resolve-OptionalVideoArchivePath -ProjectRoot $resolvedRoot -RelativePath $(
+                $probePath = Get-OptionalJsonPropertyValue -Object $config.tools -Name 'ffprobe'
+                if ($probePath) { $probePath } else { 'FFmpeg/ffprobe.exe' }
+            )
             ExifTool = Resolve-VideoArchivePath -ProjectRoot $resolvedRoot -RelativePath $config.tools.exiftool
             MediaInfo = Resolve-VideoArchivePath -ProjectRoot $resolvedRoot -RelativePath $config.tools.mediainfo
         }

@@ -547,6 +547,57 @@ Describe 'Validator' {
         ($result.Errors -join ' | ') | Should Match 'strict date mode'
     }
 
+    It 'rejects changed or missing output range when the source range is known' {
+        $sourceFile = Join-Path $tempRoot 'range-source.mp4'
+        $outputFile = Join-Path $tempRoot 'range-output.mp4'
+        Set-Content -LiteralPath $sourceFile -Value 'source' -Encoding utf8
+        Set-Content -LiteralPath $outputFile -Value 'output' -Encoding utf8
+        $sourceInfo = [pscustomobject]@{
+            Width = 1920; Height = 1080; Fps = 25; Rotation = 0; IsHdr = $false; HdrType = 'SDR'
+            BitDepth = 8; Transfer = $null; Primaries = $null; Matrix = $null; Codec = 'AVC'
+            ColorRange = 'Full'; AudioTrackCount = 0; AudioCodec = $null; AudioTracks = @()
+        }
+        $outputInfo = $sourceInfo.PSObject.Copy()
+        $outputInfo.Codec = 'HEVC'
+
+        foreach ($range in @('tv', $null)) {
+            $outputInfo.ColorRange = $range
+            $result = Test-EncodedVideo -SourceFile $sourceFile -SourceInfo $sourceInfo -OutputInfo $outputInfo -OutputFile $outputFile
+            $result.Success | Should Be $false
+            ($result.Errors -join ' | ') | Should Match 'Color range mismatch'
+        }
+
+        $outputInfo.ColorRange = 'pc'
+        $result = Test-EncodedVideo -SourceFile $sourceFile -SourceInfo $sourceInfo -OutputInfo $outputInfo -OutputFile $outputFile
+        $result.Success | Should Be $true
+    }
+
+    It 'rejects shortened audio even with unchanged video timing' {
+        $sourceFile = Join-Path $tempRoot 'timing-source.mp4'
+        $outputFile = Join-Path $tempRoot 'timing-output.mp4'
+        Set-Content -LiteralPath $sourceFile -Value 'source' -Encoding utf8
+        Set-Content -LiteralPath $outputFile -Value 'output' -Encoding utf8
+        $sourceInfo = [pscustomobject]@{
+            Width = 1920; Height = 1080; Fps = 60; Rotation = 0; IsHdr = $false; HdrType = 'SDR'
+            BitDepth = 8; Transfer = $null; Primaries = $null; Matrix = $null; Codec = 'HEVC'
+            AudioTrackCount = 1; AudioCodec = 'AAC'; AudioChannels = 2
+            AudioTracks = @([pscustomobject]@{ Codec = 'AAC'; Channels = 2 })
+        }
+
+        Mock Invoke-VideoArchiveJsonTool -ModuleName Validator {
+            if ($Arguments[-1] -like '*timing-source.mp4') {
+                '{"streams":[{"codec_type":"video","start_time":"0.2058","duration":"17.188544","nb_frames":"1032"},{"codec_type":"audio","codec_name":"aac","start_time":"0.000000","duration":"17.365333"}]}'
+            } else {
+                '{"streams":[{"codec_type":"video","start_time":"0.000000","duration":"17.188544","nb_frames":"1032"},{"codec_type":"audio","codec_name":"aac","start_time":"0.007000","duration":"17.152000"}]}'
+            }
+        }
+
+        $result = Test-EncodedVideo -SourceFile $sourceFile -SourceInfo $sourceInfo -OutputInfo $sourceInfo -OutputFile $outputFile -FfprobePath $sourceFile
+        $result.Success | Should Be $false
+        ($result.Errors -join ' | ') | Should Match 'Audio track 1 duration changed'
+        ($result.Errors -join ' | ') | Should Match 'Audio track 1 offset changed'
+    }
+
     It 'accepts swapped dimensions and cleared metadata after physical rotation' {
         $sourceFile = Join-Path $tempRoot 'physical-source.mp4'
         $outputFile = Join-Path $tempRoot 'physical-output.mp4'

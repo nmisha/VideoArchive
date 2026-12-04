@@ -1,5 +1,7 @@
 Set-StrictMode -Version Latest
 
+Import-Module (Join-Path $PSScriptRoot 'Utils.psm1')
+
 $script:EncoderOptionCache = @{}
 
 function ConvertFrom-RigayaProgressLine {
@@ -559,6 +561,13 @@ function New-RigayaEncodeJob {
     )
 
     $audioPolicy = Get-ArchiveAudioPolicy -AudioConfig $AudioConfig
+    if (Test-EncoderOptionSupported -ExecutablePath $executablePath -OptionName '--avsync') {
+        $args += @('--avsync', 'vfr')
+        if (Test-EncoderOptionSupported -ExecutablePath $executablePath -OptionName '--timestamp-passthrough') {
+            $args += '--timestamp-passthrough'
+        }
+    }
+
     if ($audioPolicy.Mode -eq 'aac') {
         $args += @('--audio-codec', 'aac', '--audio-encode-other-codec-only')
         if ($audioPolicy.UseSourceBitrate) {
@@ -588,6 +597,11 @@ function New-RigayaEncodeJob {
     if ($PhysicalRotation -ne 0) { $args += @('--vpp-rotate', [string]$PhysicalRotation) }
     if ((Test-EncoderOptionSupported -ExecutablePath $executablePath -OptionName '--device')) {
         $args += @('--device', [string]$EncoderConfig.preferredGpu)
+    }
+
+    $colorRange = Get-VideoColorRange -VideoInfo $VideoInfo
+    if ($colorRange -and (Test-EncoderOptionSupported -ExecutablePath $executablePath -OptionName '--colorrange')) {
+        $args += @('--colorrange', $colorRange)
     }
 
     if ($VideoInfo.IsHdr) {
@@ -672,9 +686,18 @@ function New-SoftwareEncodeJob {
 
     $crf = if ($VideoInfo.IsHdr) { [string]$Preset.qvbrHdr } else { [string]$Preset.qvbrSdr }
     $x265Preset = Get-X265PresetName -NvPreset ([string]$Preset.nvPreset)
+    $colorRange = Get-VideoColorRange -VideoInfo $VideoInfo
+    $pixelFormat = if ($VideoInfo.IsHdr) {
+        'yuv420p10le'
+    } elseif ($colorRange -eq 'full') {
+        'yuvj420p'
+    } else {
+        'yuv420p'
+    }
     $args = @(
         '-hide_banner'
         '-y'
+        '-copyts'
     )
     if ($PhysicalRotationEnabled) { $args += '-noautorotate' }
     $args += @(
@@ -684,7 +707,9 @@ function New-SoftwareEncodeJob {
         '-map_chapters', '0'
         '-c:v', 'libx265'
         '-preset', $x265Preset
-        '-pix_fmt', $(if ($VideoInfo.IsHdr) { 'yuv420p10le' } else { 'yuv420p' })
+        '-fps_mode:v', 'passthrough'
+        '-enc_time_base:v', 'demux'
+        '-pix_fmt', $pixelFormat
         '-c:s', 'copy'
     )
 
@@ -708,19 +733,29 @@ function New-SoftwareEncodeJob {
     }
     if ($null -ne $rotationFilter) { $args += @('-vf', $rotationFilter) }
 
-    $x265Params = @("crf=$crf", 'repeat-headers=1')
-    if ($VideoInfo.IsHdr) {
-        $x265Params += 'hdr10-opt=1'
-    }
-    $args += @('-x265-params', ($x265Params -join ':'))
-
     $colorPrimaries = ConvertTo-FfmpegColorPrimaries -Primaries $VideoInfo.Primaries
     $colorTransfer = ConvertTo-FfmpegColorTransfer -Transfer $VideoInfo.Transfer
     $colorMatrix = ConvertTo-FfmpegColorMatrix -Matrix $VideoInfo.Matrix
-    if (-not [string]::IsNullOrWhiteSpace($colorPrimaries)) { $args += @('-color_primaries', $colorPrimaries) }
-    if (-not [string]::IsNullOrWhiteSpace($colorTransfer)) { $args += @('-color_trc', $colorTransfer) }
-    if (-not [string]::IsNullOrWhiteSpace($colorMatrix)) { $args += @('-colorspace', $colorMatrix) }
+    $x265Params = @("crf=$crf", 'repeat-headers=1')
+    if ($VideoInfo.IsHdr) { $x265Params += 'hdr10-opt=1' }
+    if ($colorRange) {
+        $args += @('-color_range', $colorRange)
+        $x265Params += "range=$colorRange"
+    }
+    if ($colorPrimaries) {
+        $args += @('-color_primaries', $colorPrimaries)
+        $x265Params += "colorprim=$colorPrimaries"
+    }
+    if ($colorTransfer) {
+        $args += @('-color_trc', $colorTransfer)
+        $x265Params += "transfer=$colorTransfer"
+    }
+    if ($colorMatrix) {
+        $args += @('-colorspace', $colorMatrix)
+        $x265Params += "colormatrix=$colorMatrix"
+    }
 
+    $args += @('-x265-params', ($x265Params -join ':'))
     $args += $OutputFile
 
     [pscustomobject]@{

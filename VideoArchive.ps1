@@ -836,7 +836,7 @@ try {
 
             $outputInfo = Get-VideoInfo -Path $finalOutputFile -MediaInfoPath $config.Tools.MediaInfo
             $outputMetadata = Get-VideoMetadataSnapshot -Path $finalOutputFile -ExifToolPath $config.Tools.ExifTool
-            $validation = Test-EncodedVideo -SourceFile $file.Path -SourceInfo $videoInfo -OutputInfo $outputInfo -OutputFile $finalOutputFile -ValidateTimestamps:([bool]$config.Metadata.preserveWindowsTimestamps) -SourceMetadata $sourceMetadata -OutputMetadata $outputMetadata -CaptureDateResult $captureDateResult -StrictDateMode:([bool]$config.Dates.strictDateMode) -FileTimestampMode ([string]$config.Metadata.fileTimestampMode) -ExpectedOutputCodec $job.Codec.ToUpperInvariant() -ExpectedAudioMode $job.AudioMode -SidecarPath $metadataSidecarPath -RotationMode $RotationMode -AppliedRotation $appliedRotation
+            $validation = Test-EncodedVideo -SourceFile $file.Path -SourceInfo $videoInfo -OutputInfo $outputInfo -OutputFile $finalOutputFile -FfprobePath $config.Tools.Ffprobe -ValidateTimestamps:([bool]$config.Metadata.preserveWindowsTimestamps) -SourceMetadata $sourceMetadata -OutputMetadata $outputMetadata -CaptureDateResult $captureDateResult -StrictDateMode:([bool]$config.Dates.strictDateMode) -FileTimestampMode ([string]$config.Metadata.fileTimestampMode) -ExpectedOutputCodec $job.Codec.ToUpperInvariant() -ExpectedAudioMode $job.AudioMode -SidecarPath $metadataSidecarPath -RotationMode $RotationMode -AppliedRotation $appliedRotation
 
             if (-not $validation.Success) {
                 $summary.Failed++

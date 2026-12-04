@@ -55,4 +55,16 @@ function Invoke-VideoArchiveJsonTool {
     return $stdoutText
 }
 
-Export-ModuleMember -Function Invoke-VideoArchiveJsonTool
+function Get-VideoColorRange {
+    param([psobject]$VideoInfo)
+
+    $property = $VideoInfo.PSObject.Properties['ColorRange']
+    if ($null -eq $property) { return }
+
+    switch -Regex (([string]$property.Value).Trim()) {
+        '^(full|pc|jpeg)$' { 'full' }
+        '^(limited|tv|mpeg)$' { 'limited' }
+    }
+}
+
+Export-ModuleMember -Function Invoke-VideoArchiveJsonTool, Get-VideoColorRange

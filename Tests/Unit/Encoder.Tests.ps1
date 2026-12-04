@@ -11,7 +11,7 @@ Describe 'Encoder' {
         $argumentEchoPath = Join-Path $tempRoot 'argument-echo.cmd'
 
         @'
-@echo --no-i-adapt --no-b-adapt --device --weightp --aud --repeat-headers
+@echo --no-i-adapt --no-b-adapt --device --weightp --aud --repeat-headers --colorrange --avsync --timestamp-passthrough
 '@ | Set-Content -LiteralPath $nvencPath -Encoding ascii
 
         @'
@@ -114,6 +114,7 @@ exit /b 0
             Primaries = 'BT.601 PAL'
             Transfer = 'BT.709'
             Matrix = 'BT.601'
+            ColorRange = 'Full'
             DurationSeconds = 120
         }
 
@@ -123,6 +124,8 @@ exit /b 0
         $arguments | Should Match '--colorprim bt470bg'
         $arguments | Should Match '--colormatrix smpte170m'
         $arguments | Should Match '--transfer bt709'
+        $arguments | Should Match '--colorrange full'
+        $arguments | Should Match '--avsync vfr --timestamp-passthrough'
         $arguments | Should Match '--output-depth 8'
     }
 
@@ -133,6 +136,7 @@ exit /b 0
             Transfer = 'BT.709'
             Matrix = 'BT.709'
             DurationSeconds = 180
+            ColorRange = 'pc'
         }
 
         $job = New-EncodeJob -InputFile 'D:\in.mp4' -OutputFile 'D:\out.mp4' -VideoInfo $videoInfo -Tools $tools -Preset $preset -EncoderConfig $encoderConfig -RequestedBackend 'software'
@@ -141,6 +145,9 @@ exit /b 0
         $job.Codec | Should Be 'hevc'
         ($job.Arguments -join ' ') | Should Match 'libx265'
         ($job.Arguments -join ' ') | Should Match 'crf=20'
+        ($job.Arguments -join ' ') | Should Match '-pix_fmt yuvj420p'
+        ($job.Arguments -join ' ') | Should Match '-color_range full'
+        ($job.Arguments -join ' ') | Should Match '-copyts .* -fps_mode:v passthrough -enc_time_base:v demux'
     }
 
     It 'adds the Rigaya physical rotation filter' {

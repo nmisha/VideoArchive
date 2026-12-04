@@ -1,5 +1,7 @@
 ﻿Set-StrictMode -Version Latest
 
+Import-Module (Join-Path $PSScriptRoot 'Utils.psm1')
+
 function Test-StringContainsNormalized {
     param(
         [string]$Actual,
@@ -448,6 +450,52 @@ function Test-FileTimestampsPreserved {
     }
 }
 
+function Test-StreamTiming {
+    param([string]$SourceFile, [string]$OutputFile, [string]$FfprobePath)
+
+    $streamInfo = foreach ($path in @($SourceFile, $OutputFile)) {
+        $arguments = @('-v', 'error', '-show_entries', 'stream=codec_type,codec_name,start_time,duration,nb_frames', '-of', 'json', $path)
+        $json = Invoke-VideoArchiveJsonTool -ExecutablePath $FfprobePath -Arguments $arguments -Operation 'ffprobe timing check'
+        $streams = @((ConvertFrom-Json -InputObject $json).streams | Select-Object codec_type, codec_name, start_time, duration, nb_frames)
+        [pscustomobject]@{
+            Video = $streams | Where-Object codec_type -eq 'video' | Select-Object -First 1
+            Audio = @($streams | Where-Object codec_type -eq 'audio')
+        }
+    }
+
+    $source, $output = $streamInfo
+    if (-not $source.Video -or -not $output.Video) { return 'Video timing unavailable' }
+
+    # MP4 edit lists may round stream start times to milliseconds.
+    $copyTolerance = 0.005
+    if ($source.Video.duration -and $output.Video.duration -and
+        [math]::Abs([double]$source.Video.duration - [double]$output.Video.duration) -gt $copyTolerance) {
+        "Video duration changed: $($source.Video.duration) s -> $($output.Video.duration) s"
+    }
+    if ($source.Video.nb_frames -and $output.Video.nb_frames -and $source.Video.nb_frames -ne $output.Video.nb_frames) {
+        "Video frame count changed: $($source.Video.nb_frames) -> $($output.Video.nb_frames)"
+    }
+
+    for ($index = 0; $index -lt [math]::Min($source.Audio.Count, $output.Audio.Count); $index++) {
+        $sourceAudio = $source.Audio[$index]
+        $outputAudio = $output.Audio[$index]
+        $trackNumber = $index + 1
+        # Audio encoders can add priming or pad the final packet.
+        $tolerance = if ($sourceAudio.codec_name -eq $outputAudio.codec_name) { $copyTolerance } else { 0.05 }
+        if ($sourceAudio.duration -and $outputAudio.duration -and
+            [math]::Abs([double]$sourceAudio.duration - [double]$outputAudio.duration) -gt $tolerance) {
+            "Audio track $trackNumber duration changed: $($sourceAudio.duration) s -> $($outputAudio.duration) s"
+        }
+        if ($sourceAudio.start_time -and $outputAudio.start_time -and $source.Video.start_time -and $output.Video.start_time) {
+            $sourceOffset = [double]$sourceAudio.start_time - [double]$source.Video.start_time
+            $outputOffset = [double]$outputAudio.start_time - [double]$output.Video.start_time
+            if ([math]::Abs($sourceOffset - $outputOffset) -gt $tolerance) {
+                "Audio track $trackNumber offset changed: $([math]::Round($sourceOffset, 6)) s -> $([math]::Round($outputOffset, 6)) s"
+            }
+        }
+    }
+}
+
 function Test-EncodedVideo {
     [CmdletBinding()]
     param(
@@ -462,6 +510,8 @@ function Test-EncodedVideo {
 
         [Parameter(Mandatory)]
         [string]$OutputFile,
+
+        [string]$FfprobePath,
 
         [switch]$ValidateTimestamps,
 
@@ -508,6 +558,16 @@ function Test-EncodedVideo {
         }
     }
 
+    if ($errors.Count -eq 0 -and $FfprobePath -and (Test-Path -LiteralPath $FfprobePath -PathType Leaf)) {
+        try {
+            foreach ($timingError in (Test-StreamTiming -SourceFile $SourceFile -OutputFile $OutputFile -FfprobePath $FfprobePath)) {
+                $errors.Add($timingError)
+            }
+        } catch {
+            $errors.Add("Timing validation failed: $_")
+        }
+    }
+
     $sourceRotation = if ($null -eq $SourceInfo.Rotation) { 0.0 } else { [double]$SourceInfo.Rotation }
     $outputRotation = if ($null -eq $OutputInfo.Rotation) { 0.0 } else { [double]$OutputInfo.Rotation }
     $normalizedSourceRotation = (($sourceRotation % 360.0) + 360.0) % 360.0
@@ -543,6 +603,15 @@ function Test-EncodedVideo {
 
     if ($null -ne $SourceInfo.BitDepth -and $null -ne $OutputInfo.BitDepth -and $SourceInfo.BitDepth -ne $OutputInfo.BitDepth -and -not $SourceInfo.IsHdr) {
         $errors.Add("BitDepth mismatch: $($SourceInfo.BitDepth) -> $($OutputInfo.BitDepth)")
+    }
+
+    $sourceColorRange = Get-VideoColorRange -VideoInfo $SourceInfo
+    if ($sourceColorRange) {
+        $outputColorRange = Get-VideoColorRange -VideoInfo $OutputInfo
+        if ($sourceColorRange -ne $outputColorRange) {
+            $actualColorRange = if ($outputColorRange) { $outputColorRange } else { 'unknown' }
+            $errors.Add("Color range mismatch: '$sourceColorRange' -> '$actualColorRange'")
+        }
     }
 
     if (-not [string]::IsNullOrWhiteSpace($SourceInfo.Transfer) -and -not $SourceInfo.IsHdr) {

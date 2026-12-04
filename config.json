@@ -61,6 +61,7 @@
                   "qsvenc":  "QSVEncC/QSVEncC64.exe",
                   "amfenc":  "VCEEncC/VCEEncC64.exe",
                   "ffmpeg":  "FFmpeg/ffmpeg.exe",
+                  "ffprobe":  "FFmpeg/ffprobe.exe",
                   "exiftool":  "ExifTool/exiftool.exe",
                   "mediainfo":  "MediaInfo/MediaInfo.exe"
               }
