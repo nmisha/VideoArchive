@@ -1,7 +1,10 @@
 {
   "Archive": {
     "description": "Maximum quality for long-term archive",
-    "savings": { "minPercent": 3 },
+    "savings": {
+      "minPercent": 3,
+      "probe": { "enabled": false, "minDurationSeconds": 120, "sampleSeconds": 8 }
+    },
     "qvbrHdr": 18,
     "qvbrSdr": 19,
     "nvPreset": "p7",
@@ -18,7 +21,10 @@
   },
   "Balanced": {
     "description": "Recommended balance",
-    "savings": { "minPercent": 3 },
+    "savings": {
+      "minPercent": 3,
+      "probe": { "enabled": false, "minDurationSeconds": 120, "sampleSeconds": 8 }
+    },
     "qvbrHdr": 19,
     "qvbrSdr": 20,
     "nvPreset": "p5",
@@ -35,7 +41,10 @@
   },
   "Fast": {
     "description": "Fast encode",
-    "savings": { "minPercent": 3 },
+    "savings": {
+      "minPercent": 3,
+      "probe": { "enabled": false, "minDurationSeconds": 120, "sampleSeconds": 8 }
+    },
     "qvbrHdr": 20,
     "qvbrSdr": 21,
     "nvPreset": "p4",
@@ -52,7 +61,12 @@
   },
   "Storage": {
     "description": "Maximum compression",
-    "savings": { "minPercent": 15, "minMiB": 300, "applyToSmallFiles": true },
+    "savings": {
+      "minPercent": 15,
+      "minMiB": 300,
+      "applyToSmallFiles": true,
+      "probe": { "enabled": true, "minDurationSeconds": 120, "sampleSeconds": 8 }
+    },
     "qvbrHdr": 21,
     "qvbrSdr": 28,
     "nvPreset": "p5",

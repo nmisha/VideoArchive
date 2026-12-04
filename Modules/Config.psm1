@@ -158,10 +158,12 @@ function Import-VideoArchiveConfig {
     $minPercent = $null
     $minMiB = $null
     $applyToSmallFiles = $false
+    $probe = $null
     if ($null -ne $presetSavings) {
         $minPercent = Get-OptionalJsonPropertyValue -Object $presetSavings -Name 'minPercent'
         $minMiB = Get-OptionalJsonPropertyValue -Object $presetSavings -Name 'minMiB'
         $applyToSmallFiles = [bool](Get-OptionalJsonPropertyValue -Object $presetSavings -Name 'applyToSmallFiles')
+        $probe = Get-OptionalJsonPropertyValue -Object $presetSavings -Name 'probe'
     }
     if ($null -eq $minPercent -and $null -eq $minMiB) {
         $minPercent = Get-OptionalJsonPropertyValue -Object $smartSkip -Name 'deleteOutputIfSavingsBelowPercent'
@@ -169,6 +171,21 @@ function Import-VideoArchiveConfig {
     }
     if ($null -ne $minPercent) { $minPercent = [double]$minPercent }
     if ($null -ne $minMiB) { $minMiB = [double]$minMiB }
+    $probeEnabled = $false
+    $probeMinDuration = 120
+    $probeSampleSeconds = 8
+    if ($null -ne $probe) {
+        $probeEnabled = [bool](Get-OptionalJsonPropertyValue -Object $probe -Name 'enabled')
+        $minDuration = Get-OptionalJsonPropertyValue -Object $probe -Name 'minDurationSeconds'
+        $sampleSeconds = Get-OptionalJsonPropertyValue -Object $probe -Name 'sampleSeconds'
+        if ($null -ne $minDuration) { $probeMinDuration = [double]$minDuration }
+        if ($null -ne $sampleSeconds) { $probeSampleSeconds = [double]$sampleSeconds }
+        if ($probeSampleSeconds -le 0 -or $probeMinDuration -le 0 -or
+            [double]::IsNaN($probeSampleSeconds) -or [double]::IsInfinity($probeSampleSeconds) -or
+            [double]::IsNaN($probeMinDuration) -or [double]::IsInfinity($probeMinDuration)) {
+            throw "Preset '$PresetName' requires positive finite savings.probe durations."
+        }
+    }
 
     $outputContainer = Get-OptionalJsonPropertyValue -Object $config.output -Name 'container'
     if ([string]::IsNullOrWhiteSpace([string]$outputContainer)) {
@@ -263,6 +280,9 @@ function Import-VideoArchiveConfig {
             MinPercent = $minPercent
             MinMiB = $minMiB
             ApplyToSmallFiles = $applyToSmallFiles
+            ProbeEnabled = $probeEnabled
+            ProbeMinDurationSeconds = $probeMinDuration
+            ProbeSampleSeconds = $probeSampleSeconds
         }
         Presets = $presets
         SmartSkip = $smartSkip

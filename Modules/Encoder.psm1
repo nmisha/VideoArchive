@@ -998,4 +998,72 @@ function Invoke-EncodeJob {
     }
 }
 
-Export-ModuleMember -Function Get-ArchiveOutputExtension, New-EncodeJob, ConvertFrom-RigayaProgressLine, ConvertFrom-FfmpegProgressLine, Get-AvailableEncoderBackends, Resolve-OutputCodec, Resolve-EncoderBackend, Invoke-EncodeJob
+function Get-EncodedSavingsEstimate {
+    param([psobject]$Job, [psobject]$Tools, [string]$TempFolder, [double]$SampleSeconds, [double]$MinDurationSeconds, [scriptblock]$OnStart)
+
+    if (-not $Tools.Ffmpeg -or -not $Tools.Ffprobe -or
+        -not (Test-Path -LiteralPath $Tools.Ffmpeg -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $Tools.Ffprobe -PathType Leaf)) { return }
+
+    $sourceExtension = [IO.Path]::GetExtension($Job.InputFile)
+    if ($sourceExtension -notin @('.mp4', '.mov', '.m4v', '.mkv')) { return }
+
+    $probeFormat = @('-v', 'error', '-show_entries', 'format=duration', '-of', 'json')
+    $sourceInfo = Invoke-VideoArchiveJsonTool -ExecutablePath $Tools.Ffprobe -Arguments ($probeFormat + $Job.InputFile) -Operation 'Savings probe source duration' | ConvertFrom-Json
+    $duration = [double]$sourceInfo.format.duration
+    if ($duration -lt [math]::Max($MinDurationSeconds, 6 * $SampleSeconds)) { return }
+
+    if ($OnStart) { & $OnStart }
+    $folder = Join-Path $TempFolder ('savings-' + [guid]::NewGuid().ToString('N'))
+    $null = [IO.Directory]::CreateDirectory($folder)
+    $rates = [Collections.Generic.List[double]]::new()
+    $culture = [Globalization.CultureInfo]::InvariantCulture
+    $previousKeyframe = $null
+    try {
+        foreach ($position in @(0.1, 0.5, 0.85)) {
+            $start = (($duration - $SampleSeconds) * $position).ToString('0.######', $culture)
+            $length = $SampleSeconds.ToString('0.######', $culture)
+            $keyframeOptions = @('-v', 'error', '-select_streams', 'V:0', '-read_intervals', "$start%+#1", '-show_entries', 'packet=pts,flags', '-of', 'json', $Job.InputFile)
+            $keyframeInfo = Invoke-VideoArchiveJsonTool -ExecutablePath $Tools.Ffprobe -Arguments $keyframeOptions -Operation 'Savings probe keyframe' | ConvertFrom-Json
+            $keyframe = @($keyframeInfo.packets)[0]
+            if ($keyframe.flags -notmatch 'K' -or $previousKeyframe -eq $keyframe.pts) { return }
+            $previousKeyframe = $keyframe.pts
+
+            $inputClip = Join-Path $folder ("input-{0}{1}" -f $rates.Count, $sourceExtension)
+            $outputClip = Join-Path $folder ("output-{0}{1}" -f $rates.Count, [IO.Path]::GetExtension($Job.OutputFile))
+            $cut = @('-v', 'error', '-nostdin', '-ss', $start, '-noaccurate_seek', '-i', $Job.InputFile, '-t', $length,
+                '-map', '0:V:0', '-map', '0:a?', '-c', 'copy', '-avoid_negative_ts', 'make_zero', $inputClip)
+            $cutLog = & $Tools.Ffmpeg @cut 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 0) { throw "Savings probe clip extraction failed: $cutLog" }
+
+            $clipJob = $Job.PSObject.Copy()
+            $clipJob.InputFile = $inputClip
+            $clipJob.OutputFile = $outputClip
+            $clipJob.SourceDurationSeconds = $SampleSeconds
+            $clipJob.Arguments = @(foreach ($argument in $Job.Arguments) {
+                if ($argument -ceq $Job.InputFile) { $inputClip }
+                elseif ($argument -ceq $Job.OutputFile) { $outputClip }
+                else { $argument }
+            })
+            $result = Invoke-EncodeJob -Job $clipJob
+            if (-not $result.Success) { throw "Savings probe encode failed: $($result.Log)" }
+            $clipInfo = Invoke-VideoArchiveJsonTool -ExecutablePath $Tools.Ffprobe -Arguments ($probeFormat + $result.OutputFile) -Operation 'Savings probe output duration' | ConvertFrom-Json
+            $clipDuration = [double]$clipInfo.format.duration
+            if ($clipDuration -lt 0.5 * $SampleSeconds -or $clipDuration -gt 2 * $SampleSeconds) { return }
+            $rates.Add((Get-Item -LiteralPath $result.OutputFile).Length / $clipDuration)
+        }
+
+        $averageRate = ($rates | Measure-Object -Average).Average
+        $lowestRate = ($rates | Measure-Object -Minimum).Minimum
+        [pscustomobject]@{
+            OutputBytes = [long][math]::Ceiling($averageRate * $duration)
+            BitrateMbps = [math]::Round($averageRate * 8 / 1e6, 2)
+            OptimisticBytes = [long][math]::Ceiling($lowestRate * $duration * 0.95)
+        }
+    } finally {
+        Get-ChildItem -LiteralPath $folder -File -Force | Remove-Item -Force
+        Remove-Item -LiteralPath $folder -Force
+    }
+}
+
+Export-ModuleMember -Function Get-ArchiveOutputExtension, New-EncodeJob, ConvertFrom-RigayaProgressLine, ConvertFrom-FfmpegProgressLine, Get-AvailableEncoderBackends, Resolve-OutputCodec, Resolve-EncoderBackend, Invoke-EncodeJob, Get-EncodedSavingsEstimate

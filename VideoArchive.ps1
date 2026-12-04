@@ -662,6 +662,35 @@ try {
             }
 
             $decision = Get-EncodeDecision -VideoInfo $videoInfo -SourcePath $file.Path -OutputFile $finalOutputFile -SmartSkip $config.SmartSkip -RequiredSidecarFile $expectedSidecarFile -PresetName $config.PresetName -ApplySavingsToSmallFiles:$config.Savings.ApplyToSmallFiles -TargetCodec $resolvedOutputCodec -Force:$Force -NoSmartSkip:$NoSmartSkip -RotationMode $RotationMode -RotationDegrees $resolvedRotationDegrees
+            $job = $null
+            $protectOutputFromSavingsDiscard = $null -ne $decision.PSObject.Properties['ProtectOutputFromSavingsDiscard'] -and [bool]$decision.ProtectOutputFromSavingsDiscard
+            if ($decision.Action -eq 'Encode' -and -not $DryRun) {
+                $tempOutputFile = Get-TempOutputPath -FinalOutputPath $finalOutputFile -RunId $logger.RunId
+                $job = New-EncodeJob -InputFile $file.Path -OutputFile $tempOutputFile -VideoInfo $videoInfo -Tools $config.Tools -Preset $config.Preset -EncoderConfig $config.Encoder -AudioConfig $config.Audio -RequestedBackend $EncoderBackend -RequestedCodec $requestedCodec -RotationMode $RotationMode -PhysicalRotation $(if ($RotationMode -eq 'physical') { $appliedRotation } else { 0 })
+
+                if ($config.Savings.ProbeEnabled -and $decision.SmartSkipApplied -and -not $protectOutputFromSavingsDiscard -and
+                    -not $videoInfo.IsHdr) {
+                    try {
+                        $estimate = Get-EncodedSavingsEstimate -Job $job -Tools $config.Tools -TempFolder $config.Output.TempFolder -SampleSeconds $config.Savings.ProbeSampleSeconds -MinDurationSeconds $config.Savings.ProbeMinDurationSeconds -OnStart { Write-VideoArchiveStatus -Message ("Savings probe: {0}" -f $file.RelativePath) }
+                        if ($null -ne $estimate) {
+                            $forecast = Get-OutputSavings -SourceBytes $file.SizeBytes -OutputBytes $estimate.OutputBytes -Policy $config.Savings
+                            $optimistic = Get-OutputSavings -SourceBytes $file.SizeBytes -OutputBytes $estimate.OptimisticBytes -Policy $config.Savings
+                            $estimateText = "estimated $($estimate.BitrateMbps) Mbps total, savings $($forecast.Percent)% ($($forecast.SavedMiB) MiB)"
+                            Write-LogMessage -Logger $logger -Message "Savings probe | $($file.Path) | $estimateText"
+                            if (-not $optimistic.MeetsMinimum) {
+                                $decision.Action = 'Skip'
+                                $decision.Reason = "Savings probe $estimateText below threshold $($forecast.ThresholdText) even with optimistic estimate"
+                            } else {
+                                Write-VideoArchiveStatus -Message "Savings probe: $estimateText. Continuing with full encode."
+                            }
+                        } else {
+                            Write-LogMessage -Logger $logger -Message "Savings probe unavailable | $($file.Path) | Proceeding with full encode"
+                        }
+                    } catch {
+                        Write-LogMessage -Logger $logger -Message "Savings probe failed | $($file.Path) | Proceeding with full encode | $_"
+                    }
+                }
+            }
             Write-DecisionStatus -Message ("[{0}/{1}] {2} -> {3} ({4})" -f ($index + 1), $fileCount, $file.RelativePath, $decision.Action, $decision.Reason) -Action $decision.Action
 
             if ($decision.Action -eq 'Skip') {
@@ -756,8 +785,6 @@ try {
                 continue
             }
 
-            $tempOutputFile = Get-TempOutputPath -FinalOutputPath $finalOutputFile -RunId $logger.RunId
-            $job = New-EncodeJob -InputFile $file.Path -OutputFile $tempOutputFile -VideoInfo $videoInfo -Tools $config.Tools -Preset $config.Preset -EncoderConfig $config.Encoder -AudioConfig $config.Audio -RequestedBackend $EncoderBackend -RequestedCodec $requestedCodec -RotationMode $RotationMode -PhysicalRotation $(if ($RotationMode -eq 'physical') { $appliedRotation } else { 0 })
             $encodeResult = Invoke-EncodeJob -Job $job -ProgressCallback { param($telemetry) Update-EncodeTelemetry -Telemetry $telemetry -Completed $completedCount -Total $fileCount -StartTime $runStart -Encoded $summary.Encoded -Skipped $summary.Skipped -Failed $summary.Failed -DryRun $summary.DryRun -ResumeSkipped $summary.ResumeSkipped }
             $tempOutputFile = $encodeResult.OutputFile
 
@@ -896,7 +923,6 @@ try {
             $savingsPercent = $savings.Percent
 
             $smartSkipActive = (-not $Force) -and (-not $NoSmartSkip) -and [bool]$config.SmartSkip.enabled
-            $protectOutputFromSavingsDiscard = $null -ne $decision.PSObject.Properties['ProtectOutputFromSavingsDiscard'] -and [bool]$decision.ProtectOutputFromSavingsDiscard
             if ($smartSkipActive -and -not $protectOutputFromSavingsDiscard -and -not $savings.MeetsMinimum) {
                 Remove-IfExists -Path $finalOutputFile
                 Remove-IfExists -Path $metadataSidecarPath

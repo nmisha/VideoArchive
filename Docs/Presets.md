@@ -65,6 +65,14 @@ The optional `savings` object in `presets.json` controls which validated results
 
 Archive, Balanced, and Fast require 3%. Storage requires 15% or 300 MiB and also checks small modern files. If a preset supplies neither threshold, the app uses `deleteOutputIfSavingsBelowPercent` from `smartskip.json`, with 3% as its default.
 
+### Savings probe
+
+Set `savings.probe.enabled` to control sample encoding before a full encode. Storage enables it with `minDurationSeconds` of 120 and `sampleSeconds` of 8. Other profiles default to disabled. The probe uses FFmpeg and ffprobe on SDR inputs in MP4, MOV, M4V, or MKV containers. A source must also be at least six sample lengths long.
+
+The app encodes three excerpts using the selected encoder and profile. It reports an estimated total bitrate and file savings. It skips the full encode only if even the smallest measured bitrate, reduced by another 5%, misses both applicable savings thresholds. An uncertain or unavailable estimate proceeds to a full encode. Its result is still checked using the actual size.
+
+Dry runs, forced encodes, disabled Smart Skip, and outputs protected from the savings cutoff bypass sample encoding.
+
 ## Notes
 
 - Higher `qvbr` values generally reduce file size and also reduce quality.

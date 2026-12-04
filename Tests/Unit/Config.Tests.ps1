@@ -110,15 +110,24 @@ Describe 'Config hardware detection' {
             $config.Advanced.rotationDegrees | Should Be 0
             $config.SmartSkip.encodeSmallModernFiles | Should Be $false
             (@($config.SmartSkip.legacySourceExtensions) -contains '.mts') | Should Be $true
+            $config.Savings.ProbeEnabled | Should Be $false
+            $config.Savings.ProbeMinDurationSeconds | Should Be 120
+            $config.Savings.ProbeSampleSeconds | Should Be 8
 
             $configPath = Join-Path $tempRoot 'config.json'
             $sourceBitrateConfig = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
             Add-Member -InputObject $sourceBitrateConfig -NotePropertyName audio -NotePropertyValue ([pscustomobject]@{ mode = 'aac'; aacBitrateKbps = 'source' })
             $sourceBitrateConfig | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $configPath -Encoding utf8
+            $presetsPath = Join-Path $tempRoot 'presets.json'
+            '{"Balanced":{"description":"Recommended balance","savings":{"probe":{"enabled":true,"minDurationSeconds":180,"sampleSeconds":10}}}}' |
+                Set-Content -LiteralPath $presetsPath -Encoding utf8
             $config = Import-VideoArchiveConfig -ProjectRoot $tempRoot -PresetName 'Balanced'
 
             $config.Audio.mode | Should Be 'aac'
             $config.Audio.aacBitrateKbps | Should Be 'source'
+            $config.Savings.ProbeEnabled | Should Be $true
+            $config.Savings.ProbeMinDurationSeconds | Should Be 180
+            $config.Savings.ProbeSampleSeconds | Should Be 10
         } finally {
             if (Test-Path -LiteralPath $tempRoot) {
                 Remove-Item -LiteralPath $tempRoot -Recurse -Force
