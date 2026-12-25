@@ -1,0 +1,2 @@
+    "defaultTimezone":  "Europe/Moscow",
+    "defaultTimezone":  "Tomsk Standard Time",
