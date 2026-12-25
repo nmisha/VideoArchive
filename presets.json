@@ -22,8 +22,10 @@
   "Balanced": {
     "description": "Recommended balance",
     "savings": {
-      "minPercent": 3,
-      "probe": { "enabled": false, "minDurationSeconds": 120, "sampleSeconds": 8 }
+      "minPercent": 15,
+      "minMiB": 200,
+      "applyToSmallFiles": true,
+      "probe": { "enabled": true, "minDurationSeconds": 100, "sampleSeconds": 10 }
     },
     "qvbrHdr": 19,
     "qvbrSdr": 20,
